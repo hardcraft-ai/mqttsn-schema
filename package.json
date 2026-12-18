@@ -1,0 +1,13 @@
+{
+  "name": "mqttsn-schema",
+  "version": "0.1.0",
+  "description": "Compact MQTT-SN payloads from one schema: bit-packed, checked, in C and JavaScript",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": "./src/index.mjs",
+  "bin": { "mqttsn-schema": "bin/mqttsn-schema.mjs" },
+  "files": ["src", "bin", "LICENSE", "NOTICE", "README.md"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test tests/*.test.mjs" },
+  "repository": { "type": "git", "url": "git+https://github.com/hardcraft-ai/mqttsn-schema.git" }
+}
