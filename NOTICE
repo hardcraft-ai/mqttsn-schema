@@ -1,0 +1,9 @@
+mqttsn-schema
+Copyright the mqttsn-schema authors. Licensed under the Apache License 2.0 (LICENSE).
+
+This repository holds only its own work. It has no dependencies; the tests use Node.js and the system's C compiler.
+
+MQTT-SN is an OASIS specification. This library writes and reads its PUBLISH message from the specification's
+description; no code or text of the specification is included.
+
+The C code the tool generates from a schema belongs to whoever owns the schema.
