@@ -24,7 +24,7 @@ export function randomSchema(r, name = 'rnd') {
   const ids = new Set();
   for (let i = 0; i < n; i++) {
     let id;
-    do id = r.int(1, 0xfffe);
+    do id = r.int(1, 0xfeff);
     while (ids.has(id));
     ids.add(id);
     const fields = [];

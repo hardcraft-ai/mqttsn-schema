@@ -17,7 +17,7 @@ const variant = (bits) => {
 };
 
 test('ranges: release first, development after, 0 for none', () => {
-  const r = newRegistry('room', 8);
+  const r = newRegistry('room', { number: 7 });
   assert.deepEqual(r.config.ranges, { rel: [1, 127], dev: [128, 255] });
   assert.equal(kindOf(r, 1), 'rel');
   assert.equal(kindOf(r, 128), 'dev');
@@ -25,7 +25,7 @@ test('ranges: release first, development after, 0 for none', () => {
 });
 
 test('a known schema keeps its number; descriptions do not make a new one', () => {
-  const r = newRegistry('room', 8);
+  const r = newRegistry('room', { number: 7 });
   const a = register(r, room, 'rel');
   assert.deepEqual([a.index, a.added], [1, true]);
   const b = register(r, { ...room, doc: 'reworded' }, 'rel');
@@ -39,7 +39,7 @@ test('a known schema keeps its number; descriptions do not make a new one', () =
 });
 
 test('numbers go round, and a number a device runs is not given again', () => {
-  const r = newRegistry('tiny', 3); // release 1..3, development 4..7
+  const r = newRegistry('tiny', { number: 9, bits: 3 }); // release 1..3, development 4..7
   assert.deepEqual(r.config.ranges, { rel: [1, 3], dev: [4, 7] });
   const n = [9, 10, 11, 12, 13].map((b) => register(r, variant(b), 'dev').index);
   assert.deepEqual(n.slice(0, 4), [4, 5, 6, 7]);
@@ -59,7 +59,7 @@ test('numbers go round, and a number a device runs is not given again', () => {
 });
 
 test('lookup gives a schema that reads what the build wrote', () => {
-  const r = newRegistry('room', 8);
+  const r = newRegistry('room', { number: 7 });
   const { index } = register(r, room, 'rel');
   const b = encode(room, 'climate', { temp: 21.37, hum: 45.5, bat: 3.61 });
   assert.deepEqual(decode(lookup(r, index), 'climate', b).values, { temp: 21.37, hum: 45.5, bat: 3.61 });
@@ -70,8 +70,8 @@ test('lookup gives a schema that reads what the build wrote', () => {
 test('a registry on disk round trips and drops the files of numbers taken over', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mqttsn-registry-'));
   try {
-    const r = createRegistry(dir, 'tiny', 3);
-    assert.throws(() => createRegistry(dir, 'tiny', 3), RegistryError);
+    const r = createRegistry(dir, 'tiny', { number: 9, bits: 3 });
+    assert.throws(() => createRegistry(dir, 'tiny', { number: 9, bits: 3 }), RegistryError);
     register(r, room, 'rel');
     register(r, variant(9), 'dev');
     seen(r, 'board-a', 4);
@@ -86,8 +86,8 @@ test('a registry on disk round trips and drops the files of numbers taken over',
 });
 
 test('the C names its domain and number', () => {
-  const g = generateC(room, { id: 3, domain: 'room', idBits: 8 });
-  assert.match(g.header, /#define ROOM_SCHEMA_ID 3\n/);
-  assert.match(g.header, /#define ROOM_DOMAIN "room"/);
+  const g = generateC(room, { id: 3, domain: 7, domainName: 'room', idBits: 8 });
+  assert.match(g.header, /#define ROOM_SCHEMA_ID 3u\n/);
+  assert.match(g.header, /#define ROOM_DOMAIN 7u \/\* room \*\//);
   assert.match(g.header, /#define ROOM_SCHEMA_ID_BITS 8/);
 });

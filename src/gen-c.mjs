@@ -173,8 +173,8 @@ export function generateC(schema, opt = {}) {
   h.push(`#define ${P}_SCHEMA_HASH 0x${hashHex(s.hash).toUpperCase()}u`);
   if (opt.id !== undefined) {
     h.push(`/* What the device reports with its identity: its domain and the schema's number in the domain's registry. */`);
-    h.push(`#define ${P}_DOMAIN "${opt.domain}"`);
-    h.push(`#define ${P}_SCHEMA_ID ${opt.id}`);
+    h.push(`#define ${P}_DOMAIN ${opt.domain}u${opt.domainName ? ` /* ${opt.domainName} */` : ''}`);
+    h.push(`#define ${P}_SCHEMA_ID ${opt.id}u`);
     h.push(`#define ${P}_SCHEMA_ID_BITS ${opt.idBits}`);
   }
   h.push('');
@@ -191,7 +191,7 @@ export function generateC(schema, opt = {}) {
   for (const m of s.messages) {
     const M = `${P}_${m.name.toUpperCase()}`;
     h.push(`/* ${m.name}: ${m.dir}${m.doc ? `, ${m.doc.replace(/\*\//g, '* /')}` : ''} */`);
-    h.push(`#define ${M}_TOPIC ${m.id}`);
+    h.push(`#define ${M}_TOPIC ${m.topic}${m.topic !== m.id ? `u /* core ${m.id} */` : ''}`);
     h.push(`#define ${M}_MAX_BYTES ${m.maxBytes}`);
     for (const f of m.fields)
       if (f.type === 'enum')

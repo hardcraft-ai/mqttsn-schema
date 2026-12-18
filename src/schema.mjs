@@ -17,6 +17,10 @@ const SCALARS = new Set(['uint', 'int', 'bool', 'enum', 'f32']);
 const VARIABLE = new Set(['string', 'bytes']);
 const DIRS = new Set(['up', 'down', 'both']);
 
+// The core messages every device has (core.mjs) are numbered 1, 2, 3 … in their own domain like any schema's, and
+// travel on topic id CORE_FIRST + id; a schema's own ids are its topic ids, below CORE_FIRST.
+export const CORE_FIRST = 0xff00;
+
 // The fewest bits that hold every number from 0 to n.
 export function bitsFor(n) {
   let b = 1;
@@ -130,7 +134,7 @@ export function fnv1a(text) {
   return h >>> 0;
 }
 
-export function normalize(schema) {
+export function normalize(schema, opt = {}) {
   if (schema && schema.byName instanceof Map) return schema;
   if (!schema || typeof schema !== 'object') fail('schema', 'must be an object');
   if (typeof schema.name !== 'string' || !NAME.test(schema.name)) fail('schema', 'name must be lower case letters, digits and _');
@@ -145,8 +149,9 @@ export function normalize(schema) {
     const where = `message ${name}`;
     if (!NAME.test(name)) fail(where, 'name must be lower case letters, digits and _');
     if (!m || typeof m !== 'object') fail(where, 'must be an object');
-    // 0x0000 and 0xFFFF are reserved topic ids in MQTT-SN.
-    if (!isInt(m.id, 1, 0xfffe)) fail(where, 'id must be 1..65534 (a predefined topic id)');
+    // 0x0000 and 0xFFFF are reserved topic ids in MQTT-SN; CORE_FIRST and up carry the core messages.
+    const top = opt.core ? 0xfffe - CORE_FIRST : CORE_FIRST - 1;
+    if (!isInt(m.id, 1, top)) fail(where, `id must be 1..${top}`);
     if (byId.has(m.id)) fail(where, `id ${m.id} is also ${byId.get(m.id).name}`);
     const dir = m.dir ?? 'up';
     if (!DIRS.has(dir)) fail(where, 'dir must be up, down or both');
@@ -159,7 +164,7 @@ export function normalize(schema) {
       seen.add(f.name);
     }
     for (const k of Object.keys(m)) if (!['id', 'dir', 'doc', 'fields'].includes(k)) fail(where, `unknown key ${k}`);
-    const msg = { name, id: m.id, dir, fields, ...size(fields) };
+    const msg = { name, id: m.id, topic: opt.core ? CORE_FIRST + m.id : m.id, dir, fields, ...size(fields) };
     if (m.doc !== undefined) msg.doc = String(m.doc);
     messages.push(msg);
     byName.set(name, msg);

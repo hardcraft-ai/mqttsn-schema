@@ -12,9 +12,9 @@ import { newRegistry, RegistryError } from './registry.mjs';
 const json = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const write = (p, v) => writeFileSync(p, JSON.stringify(v, null, 2) + '\n');
 
-export function createRegistry(dir, domain, bits) {
+export function createRegistry(dir, domain, opt) {
   if (existsSync(join(dir, 'registry.json'))) throw new RegistryError(`${dir} already holds a registry`);
-  const reg = newRegistry(domain, bits);
+  const reg = newRegistry(domain, opt);
   saveRegistry(dir, reg);
   return reg;
 }

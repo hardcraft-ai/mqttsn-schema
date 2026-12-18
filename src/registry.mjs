@@ -15,6 +15,7 @@
 // command line keeps it as a folder of JSON files.
 
 import { normalize, canonical, hashHex, SchemaError } from './schema.mjs';
+import { CORE_DOMAIN, SCHEMA_BITS, DOMAIN_BITS } from './core.mjs';
 
 const KINDS = ['rel', 'dev'];
 
@@ -25,15 +26,18 @@ export class RegistryError extends Error {
   }
 }
 
-// bits: how many bits the device uses to report the number. 0 means no schema; the rest is split in two, release
-// numbers first.
-export function newRegistry(domain, bits = 8) {
+// domain: the domain's name; number: what its devices report in ident (1..65535, 0 is the core's own). bits: how
+// many numbers the registry has, 2 ** bits; ident carries them in 16 bits whatever this is. 0 means no schema; the
+// rest is split in two, release numbers first.
+export function newRegistry(domain, { number, bits = 8 } = {}) {
   if (typeof domain !== 'string' || !/^[a-z][a-z0-9_-]*$/.test(domain)) throw new RegistryError('domain must be lower case letters, digits, _ and -');
-  if (!Number.isInteger(bits) || bits < 2 || bits > 16) throw new RegistryError('bits must be 2..16');
+  if (!Number.isInteger(number) || number <= CORE_DOMAIN || number >= 2 ** DOMAIN_BITS)
+    throw new RegistryError(`the domain number must be 1..${2 ** DOMAIN_BITS - 1} (${CORE_DOMAIN} is the core's)`);
+  if (!Number.isInteger(bits) || bits < 2 || bits > SCHEMA_BITS) throw new RegistryError(`bits must be 2..${SCHEMA_BITS}`);
   const top = 2 ** bits - 1;
   const half = Math.floor(top / 2);
   return {
-    config: { domain, bits, ranges: { rel: [1, half], dev: [half + 1, top] }, next: { rel: 1, dev: half + 1 } },
+    config: { domain, number, bits, ranges: { rel: [1, half], dev: [half + 1, top] }, next: { rel: 1, dev: half + 1 } },
     schemas: {},
     devices: {},
   };
@@ -42,6 +46,7 @@ export function newRegistry(domain, bits = 8) {
 function check(reg) {
   const c = reg?.config;
   if (!c || !c.ranges || !c.next) throw new RegistryError('not a registry');
+  if (!Number.isInteger(c.number) || c.number <= CORE_DOMAIN) throw new RegistryError('the registry has no domain number');
   for (const k of KINDS) {
     const [lo, hi] = c.ranges[k] ?? [];
     if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 1 || hi < lo || hi >= 2 ** c.bits)
@@ -120,4 +125,17 @@ export function lookup(reg, index) {
     if (err instanceof SchemaError) throw new RegistryError(`schema ${index}: ${err.message}`);
     throw err;
   }
+}
+
+// A device's ident (as readPublish gives it): checks it is this domain's, keeps that the device runs the number, and
+// gives the schema to read the rest of its packets with. The device is named by its uid in hex.
+export function identified(reg, ident, now) {
+  const c = check(reg);
+  const v = ident?.values ?? ident;
+  if (v.domain !== c.number) throw new RegistryError(`the device is in domain ${v.domain}, this registry is ${c.domain} (${c.number})`);
+  const device = Array.from(v.uid ?? [], (b) => b.toString(16).padStart(2, '0')).join('');
+  if (!device) throw new RegistryError('the ident has no uid');
+  if (!v.schema) return { device, index: 0, schema: null };
+  seen(reg, device, v.schema, now);
+  return { device, index: v.schema, schema: lookup(reg, v.schema) };
 }

@@ -13,6 +13,7 @@
 
 import { encode, decode, DecodeError } from './codec.mjs';
 import { message } from './schema.mjs';
+import { core, isCore, CORE_FIRST } from './core.mjs';
 
 export const PUBLISH = 0x0c;
 const TOPIC_TYPES = ['normal', 'predefined', 'short'];
@@ -78,18 +79,21 @@ export function parsePublish(bytes) {
 // A schema message as a PUBLISH on its predefined topic id.
 export function publish(schema, ref, values, opt = {}) {
   const m = message(schema, ref);
-  return publishFrame({ ...opt, topicId: m.id, topicIdType: 'predefined', data: encode(schema, m.name, values, opt) });
+  return publishFrame({ ...opt, topicId: m.topic, topicIdType: 'predefined', data: encode(schema, m.name, values, opt) });
 }
 
-// A PUBLISH read with the schema of the sender's build. Only predefined topic ids belong to a schema.
+// A PUBLISH read with the schema of the sender's build. Only predefined topic ids belong to a schema. The core
+// messages (ident, ping …) are read without one: schema may be null before the device has said who it is.
 export function readPublish(schema, bytes, opt = {}) {
   const p = parsePublish(bytes);
   if (p.topicIdType !== 'predefined') throw new DecodeError('topic', `topic id type ${p.topicIdType} is not in a schema`);
+  if (isCore(p.topicId)) schema = core;
+  else if (!schema) throw new DecodeError('topic', `topic id ${p.topicId} needs the device's schema`);
   let m;
   try {
-    m = message(schema, p.topicId);
+    m = message(schema, schema === core ? p.topicId - CORE_FIRST : p.topicId);
   } catch {
     throw new DecodeError('topic', `topic id ${p.topicId} is not in the schema`);
   }
-  return { ...decode(schema, m.name, p.data, opt), qos: p.qos, msgId: p.msgId, retain: p.retain, dup: p.dup };
+  return { ...decode(schema, m.name, p.data, opt), core: schema === core, qos: p.qos, msgId: p.msgId, retain: p.retain, dup: p.dup };
 }

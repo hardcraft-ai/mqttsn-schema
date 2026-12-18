@@ -12,8 +12,8 @@ On a packet radio every byte costs air time, energy and the chance of a lost pac
 (temperature, humidity, battery) is 32 bytes as JSON, about 18 as CBOR, about 9 as Protocol Buffers and **4 bytes**
 packed from a schema. In a standard MQTT-SN PUBLISH that is 11 bytes on the air.
 
-The packets carry no version and no field names. A device says once, with its identity, which domain it belongs to
-(a product or a project) and the number of its schema in that domain's registry, often a single byte. The gateway
+The packets carry no version and no field names. A device says once, in its ident message, which domain it belongs
+to (a product or a project) and the number of its schema in that domain's registry. The gateway
 reads every packet from that device with that schema. When the device gets new firmware it starts again and reports
 the new number. Nothing in the packet is spent on what the gateway already knows.
 
@@ -96,6 +96,31 @@ directions, field types, bits, scales, offsets, units, enum values, lengths and 
 generated C has it as `<PREFIX>_SCHEMA_HASH`. A registry finds a schema by it; the device reports the schema's
 number instead.
 
+## The core messages
+
+A few messages are on every device, whatever its domain and build: `ident`, `ping`, `reset` and the firmware update
+messages. They are their own domain, number 0, with their own schema built into this package, so a gateway reads them
+before it knows anything about the device. Like any schema's messages they are numbered 1, 2, 3 …; on the air message
+*n* is topic id `0xFF00 + n`, and a schema's own ids stay below `0xFF00`.
+
+| # | message | dir | fields |
+| --- | --- | --- | --- |
+| 1 | ident | up | domain uint16, schema uint16, build uint32, uid bytes ≤ 16 |
+| 2 | ping | both | seq uint16; the other side answers with the same seq |
+| 3 | reset | down | to: app or boot |
+| 4 | ota_begin | down | size uint32, crc uint32 (CRC-32 of the image) |
+| 5 | ota | down | offset uint32, data bytes ≤ 200; the sender picks the piece size for the link |
+| 6 | ota_ack | up | offset uint32 (the next byte wanted), status: ok, bad_offset, bad_crc, busy, done |
+
+A device sends `ident` first. Its domain and schema fields have fixed widths, 16 bits each, whatever a domain's
+registry uses, because the gateway reads them before it knows the domain; ident goes once a connection, so the bytes
+do not matter. The core's hash is fixed in the tests: messages may be added, never changed.
+
+```sh
+npx mqttsn-schema check core
+npx mqttsn-schema c core --out firmware/      # mqttsn_core.h and .c, beside the build's own schema
+```
+
 ## The registry
 
 Each domain keeps a registry of its schemas by number. A build looks its schema up by hash: a schema already there
@@ -110,16 +135,18 @@ number counts only one domain's schemas, so a few bits do.
   and its hash, and `devices.json`.
 
 ```sh
-npx mqttsn-schema registry schemas/ --domain room --bits 8    # release 1..127, development 128..255
+npx mqttsn-schema registry schemas/ --domain room --number 7 --bits 8   # release 1..127, development 128..255
 npx mqttsn-schema c examples/room.json --registry schemas/ --rel --out firmware/
-#   schema 1 (new) in room; room.h has ROOM_DOMAIN "room" and ROOM_SCHEMA_ID 1
+#   schema 1 (new) in room; room.h has ROOM_DOMAIN 7u and ROOM_SCHEMA_ID 1u, for ident
 npx mqttsn-schema seen schemas/ board-0042 1                  # the gateway saw a device report it
 npx mqttsn-schema decode schemas/@1 climate 59085ba1          # read with schema 1 of the registry
 npx mqttsn-schema list schemas/
 ```
 
-In JavaScript the same is `newRegistry`, `register`, `seen`, `forget` and `lookup` on plain data, so it also runs in
-a browser; `mqttsn-schema/registry-fs` loads and saves the folder.
+Each domain has a number, 1 to 65535, which its devices report in ident. In JavaScript the same is `newRegistry`,
+`register`, `seen`, `forget` and `lookup` on plain data, so it also runs in a browser. A gateway reads a device's
+ident with `readPublish(null, bytes)` and gives it to `identified(reg, ident)`, which checks the domain, keeps that
+the device (by its uid) runs the number, and returns the schema to read its other packets with; `mqttsn-schema/registry-fs` loads and saves the folder.
 
 ## Command line
 

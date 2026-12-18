@@ -4,26 +4,29 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { normalize, hashHex, encode, decode, publish, readPublish, generateC, register, seen, lookup, kindOf } from '../src/index.mjs';
+import { core, normalize, hashHex, encode, decode, publish, readPublish, generateC, register, seen, lookup, kindOf } from '../src/index.mjs';
 import { createRegistry, loadRegistry, saveRegistry } from '../src/registry-fs.mjs';
 
 const USAGE = `mqttsn-schema: compact MQTT-SN payloads from one schema
 
   mqttsn-schema check SCHEMA.json                       messages, sizes and the schema hash
   mqttsn-schema c SCHEMA.json [--prefix P] [--out DIR]  write P.h and P.c
+  mqttsn-schema c core [--prefix P] [--out DIR]         the core messages every device has (ident, ping, reset, ota)
   mqttsn-schema encode SCHEMA.json MESSAGE 'JSON' [--frame] [--qos Q] [--raw]
                                                         the payload (or the whole PUBLISH) in hex
   mqttsn-schema decode SCHEMA.json MESSAGE HEX [--raw]  a payload back to JSON
   mqttsn-schema decode SCHEMA.json --frame HEX [--raw]  a whole PUBLISH back to JSON
 
 A domain's registry (a product or a project): schemas by number, release and development numbers apart
-  mqttsn-schema registry DIR --domain D [--bits 8]      start one
+  mqttsn-schema registry DIR --domain D --number N [--bits 8]
+                                                        start one; N (1..65535) is what devices report in ident
   mqttsn-schema register DIR SCHEMA.json --rel|--dev    the schema's number: the known one, or a new one
   mqttsn-schema c SCHEMA.json --registry DIR --rel|--dev [--prefix P] [--out DIR]
                                                         register, and put the number in the C
   mqttsn-schema seen DIR DEVICE N                       a device reported number N
   mqttsn-schema list DIR                                the numbers, their schemas and the devices on them
-Where a SCHEMA.json is read, DIR@N reads schema N from a registry.
+Where a SCHEMA.json is read, DIR@N reads schema N from a registry and "core" the core messages. A PUBLISH of a core
+message (topic id 0xFF00 and up) decodes with any schema.
 `;
 
 function opts(args) {
@@ -57,6 +60,7 @@ function main(argv) {
     return o.rel ? 'rel' : 'dev';
   };
   const read = (arg) => {
+    if (arg === 'core') return core;
     const m = arg.match(/^(.+)@(\d+)$/);
     if (m) return lookup(loadRegistry(m[1]), Number(m[2]));
     return JSON.parse(readFileSync(arg, 'utf8'));
@@ -64,9 +68,10 @@ function main(argv) {
   switch (cmd) {
     case 'registry': {
       if (!o.domain) throw new Error('--domain is needed');
-      const reg = createRegistry(o._[0], o.domain, o.bits === undefined ? 8 : Number(o.bits));
+      if (o.number === undefined) throw new Error('--number is needed');
+      const reg = createRegistry(o._[0], o.domain, { number: Number(o.number), bits: o.bits === undefined ? 8 : Number(o.bits) });
       const { rel, dev } = reg.config.ranges;
-      console.log(`${o._[0]}: ${reg.config.domain}, ${reg.config.bits} bits, release ${rel[0]}..${rel[1]}, development ${dev[0]}..${dev[1]}`);
+      console.log(`${o._[0]}: ${reg.config.domain} (${reg.config.number}), ${reg.config.bits} bits, release ${rel[0]}..${rel[1]}, development ${dev[0]}..${dev[1]}`);
       return 0;
     }
     case 'register': {
@@ -86,7 +91,7 @@ function main(argv) {
       const reg = loadRegistry(o._[0]);
       const on = {};
       for (const [d, v] of Object.entries(reg.devices)) (on[v.index] ??= []).push(d);
-      console.log(`${reg.config.domain}, ${reg.config.bits} bits`);
+      console.log(`${reg.config.domain} (${reg.config.number}), ${reg.config.bits} bits`);
       for (const n of Object.keys(reg.schemas).map(Number).sort((a, b) => a - b)) {
         const e = reg.schemas[n];
         console.log(`  ${String(n).padStart(5)}  ${kindOf(reg, n)}  ${e.hash}  ${e.added.slice(0, 10)}  ${(on[n] ?? []).join(' ') || '(no device)'}`);
@@ -109,10 +114,10 @@ function main(argv) {
         const reg = loadRegistry(o.registry);
         const r = register(reg, s, kind());
         saveRegistry(o.registry, reg);
-        id = { id: r.index, domain: reg.config.domain, idBits: reg.config.bits };
+        id = { id: r.index, domain: reg.config.number, domainName: reg.config.domain, idBits: reg.config.bits };
         console.log(`schema ${r.index} (${r.added ? 'new' : 'known'}) in ${reg.config.domain}`);
       }
-      const g = generateC(s, { prefix: o.prefix, ...id });
+      const g = generateC(s, { prefix: o.prefix ?? (s === core ? 'mqttsn_core' : undefined), ...id });
       const dir = o.out ?? '.';
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, `${g.base}.h`), g.header);
@@ -123,6 +128,8 @@ function main(argv) {
     case 'encode': {
       const [, msg, json] = o._;
       const values = JSON.parse(json);
+      // bytes fields as hex on the command line, as decode shows them
+      for (const f of s.byName.get(msg)?.fields ?? []) if (f.type === 'bytes' && typeof values[f.name] === 'string') values[f.name] = unhex(values[f.name]);
       const qos = o.qos === undefined ? 0 : Number(o.qos);
       const b = o.frame ? publish(s, msg, values, { qos, raw: o.raw }) : encode(s, msg, values, { raw: o.raw });
       console.log(hex(b));

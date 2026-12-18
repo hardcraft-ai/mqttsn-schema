@@ -12,7 +12,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { normalize, encode, generateC, publish } from '../src/index.mjs';
+import { normalize, encode, generateC, publish, core } from '../src/index.mjs';
 import { rng, randomSchema, randomValues } from './random.mjs';
 
 const CC = process.env.CC || 'cc';
@@ -122,6 +122,7 @@ function build(dir, flags) {
 test('generated C agrees with the JavaScript codec', { skip: !haveCC && 'no C compiler' }, () => {
   const r = rng(4242);
   const schemas = [JSON.parse(readFileSync(new URL('../examples/room.json', import.meta.url), 'utf8'))];
+  schemas.push(core);
   for (let i = 0; i < 25; i++) schemas.push(randomSchema(r, `rnd${i}`));
   const dir = mkdtempSync(join(tmpdir(), 'mqttsn-schema-'));
   try {
