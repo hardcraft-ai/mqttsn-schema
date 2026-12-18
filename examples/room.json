@@ -1,0 +1,33 @@
+{
+  "name": "room",
+  "doc": "A room sensor: climate up, a setting down",
+  "messages": {
+    "climate": {
+      "id": 1,
+      "dir": "up",
+      "fields": [
+        { "name": "temp", "type": "int", "bits": 16, "scale": 0.01, "unit": "°C" },
+        { "name": "hum", "type": "uint", "bits": 8, "scale": 0.5, "unit": "%" },
+        { "name": "bat", "type": "uint", "bits": 8, "scale": 0.01, "offset": 2.0, "unit": "V" }
+      ]
+    },
+    "presence": {
+      "id": 2,
+      "dir": "up",
+      "fields": [
+        { "name": "present", "type": "bool" },
+        { "name": "distance", "type": "uint", "bits": 10, "unit": "cm" },
+        { "name": "light", "type": "uint", "bits": 12, "scale": 10, "unit": "lx" }
+      ]
+    },
+    "setup": {
+      "id": 3,
+      "dir": "down",
+      "fields": [
+        { "name": "period", "type": "uint", "bits": 12, "unit": "s", "doc": "seconds between climate reports" },
+        { "name": "led", "type": "enum", "values": ["off", "on", "blink"] },
+        { "name": "label", "type": "string", "max": 24 }
+      ]
+    }
+  }
+}
