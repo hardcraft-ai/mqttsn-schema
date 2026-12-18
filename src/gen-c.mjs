@@ -290,7 +290,7 @@ export function generateC(schema, opt = {}) {
     c.push('{');
     c.push('    wr_t w = { buf, cap, 0, 0 };');
     if (!m.fields.length) c.push('    (void)m;');
-    c.push(`    memset(buf, 0, cap < ${M}_MAX_BYTES ? cap : ${M}_MAX_BYTES);`);
+    if (m.maxBytes) c.push(`    memset(buf, 0, cap < ${M}_MAX_BYTES ? cap : ${M}_MAX_BYTES);`);
     for (const f of m.fields) c.push(...encodeField(f, P));
     c.push(`    if (w.err) return ${P}_ERR_SPACE;`);
     c.push('    return (int)((w.pos + 7) / 8);');
