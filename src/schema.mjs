@@ -168,6 +168,8 @@ export function normalize(schema) {
   const out = { name: schema.name, messages, byName, byId };
   if (schema.doc !== undefined) out.doc = String(schema.doc);
   out.hash = fnv1a(canonical(out));
+  // The schema as it was written, descriptions and all: what a registry keeps.
+  Object.defineProperty(out, 'source', { value: schema, enumerable: false });
   return out;
 }
 

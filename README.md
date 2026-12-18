@@ -12,9 +12,10 @@ On a packet radio every byte costs air time, energy and the chance of a lost pac
 (temperature, humidity, battery) is 32 bytes as JSON, about 18 as CBOR, about 9 as Protocol Buffers and **4 bytes**
 packed from a schema. In a standard MQTT-SN PUBLISH that is 11 bytes on the air.
 
-The packets carry no version and no field names. A device reports its schema hash once, with its identity; the
-gateway keeps the schema of each build and reads every packet from that device with it. When the device gets new
-firmware it starts again and reports the new hash. Nothing in the packet is spent on what the gateway already knows.
+The packets carry no version and no field names. A device says once, with its identity, which domain it belongs to
+(a product or a project) and the number of its schema in that domain's registry, often a single byte. The gateway
+reads every packet from that device with that schema. When the device gets new firmware it starts again and reports
+the new number. Nothing in the packet is spent on what the gateway already knows.
 
 ## A schema
 
@@ -92,7 +93,33 @@ Any MQTT-SN gateway carries these packets; the schema is needed only where the p
 
 The hash is FNV-1a (32 bits) over a canonical form of everything that decides how a packet is read: the names, ids,
 directions, field types, bits, scales, offsets, units, enum values, lengths and counts. Descriptions do not count. The
-generated C has it as `<PREFIX>_SCHEMA_HASH`; the device reports it with its identity.
+generated C has it as `<PREFIX>_SCHEMA_HASH`. A registry finds a schema by it; the device reports the schema's
+number instead.
+
+## The registry
+
+Each domain keeps a registry of its schemas by number. A build looks its schema up by hash: a schema already there
+keeps its number, a new one gets the next. Schemas settle long before builds do, so the numbers stay few, and a
+number counts only one domain's schemas, so a few bits do.
+
+- The numbers are in two ranges, release builds and development builds (by default the lower and the upper half;
+  0 means no schema). Both work the same way.
+- At the end of its range a number goes round. The registry also keeps which device last reported which number, and
+  a number is given again only when no device runs it.
+- The registry is a folder of JSON files, meant for git: `registry.json`, `schemas/N.json` with the schema as written
+  and its hash, and `devices.json`.
+
+```sh
+npx mqttsn-schema registry schemas/ --domain room --bits 8    # release 1..127, development 128..255
+npx mqttsn-schema c examples/room.json --registry schemas/ --rel --out firmware/
+#   schema 1 (new) in room; room.h has ROOM_DOMAIN "room" and ROOM_SCHEMA_ID 1
+npx mqttsn-schema seen schemas/ board-0042 1                  # the gateway saw a device report it
+npx mqttsn-schema decode schemas/@1 climate 59085ba1          # read with schema 1 of the registry
+npx mqttsn-schema list schemas/
+```
+
+In JavaScript the same is `newRegistry`, `register`, `seen`, `forget` and `lookup` on plain data, so it also runs in
+a browser; `mqttsn-schema/registry-fs` loads and saves the folder.
 
 ## Command line
 

@@ -5,3 +5,4 @@ export { normalize, message, bitsFor, canonical, fnv1a, hashHex, SchemaError } f
 export { encode, decode, DecodeError, EncodeError } from './codec.mjs';
 export { publishFrame, parsePublish, publish, readPublish, PUBLISH } from './frame.mjs';
 export { generateC } from './gen-c.mjs';
+export { newRegistry, register, seen, forget, lookup, inUse, kindOf, RegistryError } from './registry.mjs';

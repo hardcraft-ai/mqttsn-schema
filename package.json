@@ -4,7 +4,7 @@
   "description": "Compact MQTT-SN payloads from one schema: bit-packed, checked, in C and JavaScript",
   "license": "Apache-2.0",
   "type": "module",
-  "exports": "./src/index.mjs",
+  "exports": { ".": "./src/index.mjs", "./registry-fs": "./src/registry-fs.mjs" },
   "bin": { "mqttsn-schema": "bin/mqttsn-schema.mjs" },
   "files": ["src", "bin", "LICENSE", "NOTICE", "README.md"],
   "engines": { "node": ">=20" },

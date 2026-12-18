@@ -169,8 +169,15 @@ export function generateC(schema, opt = {}) {
   h.push('#include <stddef.h>');
   h.push('#include <stdint.h>\n');
   h.push('#ifdef __cplusplus\nextern "C" {\n#endif\n');
-  h.push(`/* The wire format of this build: report it with the device's identity, so a gateway reads its packets. */`);
-  h.push(`#define ${P}_SCHEMA_HASH 0x${hashHex(s.hash).toUpperCase()}u\n`);
+  h.push(`/* The wire format of this build. */`);
+  h.push(`#define ${P}_SCHEMA_HASH 0x${hashHex(s.hash).toUpperCase()}u`);
+  if (opt.id !== undefined) {
+    h.push(`/* What the device reports with its identity: its domain and the schema's number in the domain's registry. */`);
+    h.push(`#define ${P}_DOMAIN "${opt.domain}"`);
+    h.push(`#define ${P}_SCHEMA_ID ${opt.id}`);
+    h.push(`#define ${P}_SCHEMA_ID_BITS ${opt.idBits}`);
+  }
+  h.push('');
   h.push(`#define ${P}_ERR_SPACE (-1) /* the buffer is too small */`);
   h.push(`#define ${P}_ERR_RANGE (-2) /* a value does not fit its field */`);
   h.push(`#define ${P}_ERR_SHORT (-3) /* the packet ends inside a field */`);
