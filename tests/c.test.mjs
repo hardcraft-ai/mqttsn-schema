@@ -4,7 +4,7 @@
 // The generated C against the JavaScript codec: JavaScript packs random values, the C decodes them, checks every
 // field and packs them again to the same bytes. Random bytes go through the C decoder too. Built with the system's C
 // compiler, warnings as errors, and with the address and undefined-behaviour sanitizers where the compiler has them.
-// Skipped when there is no C compiler.
+// Skipped when there is no C compiler. With arm-none-eabi-gcc on the path the C is also built for a Cortex-M0.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,6 +17,10 @@ import { rng, randomSchema, randomValues } from './random.mjs';
 
 const CC = process.env.CC || 'cc';
 const haveCC = spawnSync(CC, ['--version']).status === 0;
+// A microcontroller compiler, when there is one: the generated C must build for a Cortex-M0 with GCC's warnings too.
+const ARM = process.env.ARM_CC || 'arm-none-eabi-gcc';
+const haveARM = spawnSync(ARM, ['--version']).status === 0;
+const WARN = ['-Wall', '-Wextra', '-Wconversion', '-Wsign-conversion', '-Wshadow', '-Werror'];
 
 const bytes = (b) => (b.length ? [...b].join(', ') : '0');
 const cstr = (s) =>
@@ -109,7 +113,7 @@ function harness(s, p, r) {
 
 function build(dir, flags) {
   const exe = join(dir, 't');
-  const args = ['-std=c99', '-O1', '-g', '-Wall', '-Wextra', '-Wconversion', '-Wsign-conversion', '-Wshadow', '-Werror',
+  const args = ['-std=c99', '-O1', '-g', ...WARN,
     ...flags, '-o', exe, join(dir, 'main.c'), join(dir, 'gen.c')];
   const r = spawnSync(CC, args, { encoding: 'utf8' });
   return r.status === 0 ? exe : (flags.length ? null : assert.fail(r.stderr));
@@ -127,6 +131,10 @@ test('generated C agrees with the JavaScript codec', { skip: !haveCC && 'no C co
       writeFileSync(join(dir, 'gen.h'), g.header);
       writeFileSync(join(dir, 'gen.c'), g.source);
       writeFileSync(join(dir, 'main.c'), harness(s, s.name, r).replace(`#include "${s.name}.h"`, '#include "gen.h"'));
+      if (haveARM) {
+        const a = spawnSync(ARM, ['-std=c99', '-Os', '-mcpu=cortex-m0', '-mthumb', ...WARN, '-c', '-o', join(dir, 'gen.o'), join(dir, 'gen.c')], { encoding: 'utf8' });
+        assert.equal(a.status, 0, `${s.name} for Cortex-M0: ${a.stderr}`);
+      }
       const exe = build(dir, ['-fsanitize=address,undefined', '-fno-sanitize-recover=all']) ?? build(dir, []);
       const out = execFileSync(exe, { encoding: 'utf8', env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
       assert.match(out, /fails 0/, `${s.name}: ${out}`);

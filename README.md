@@ -157,7 +157,8 @@ npm test
 The JavaScript tests pack and read the example and hundreds of random schemas, feed random bytes to the reader and
 check the framing against hand-worked bytes. The C test generates C for 26 schemas; JavaScript packs
 random values, the C reads them, checks every field and packs them again to the same bytes, and random bytes go
-through the C reader, all built with warnings as errors and the address and undefined-behaviour sanitizers.
+through the C reader, all built with warnings as errors and the address and undefined-behaviour sanitizers. With arm-none-eabi-gcc on
+the path the generated C is also built for a Cortex-M0.
 
 ## Licence
 
